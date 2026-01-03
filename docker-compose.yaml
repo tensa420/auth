@@ -1,0 +1,54 @@
+services:
+  redis:
+    image: redis:7.2.5-alpine3.20 # Лёгкий образ Redis последней стабильной версии
+    container_name: redis # Явное имя контейнера Redis
+
+    env_file:
+      - .env
+
+    ports:
+      - "${EXTERNAL_REDIS_PORT}:6379"
+      # Пробрасываем внутренний порт Redis на внешний, указанный в .env (например, 6380)
+      # Это позволяет IAM-сервису обращаться к Redis по порту хоста
+
+    healthcheck:
+      test: [ "CMD", "redis-cli", "ping" ]
+      # Проверка: если Redis отвечает на команду ping, значит он жив
+      interval: 10s # Проверяем Redis каждые 10 секунд
+      timeout: 5s # Ждём ответа до 5 секунд
+      retries: 5 # После 5 неудачных попыток контейнер считается unhealthy
+
+    restart: unless-stopped
+    # Перезапуск Redis при сбое, если контейнер не остановлен вручную
+
+    networks:
+      - app-network
+      # Redis подключается к той же общей сети, что и PostgreSQL, и остальные сервисы
+  postgres:
+    image: postgres:16
+    container_name: mypostgres
+    env_file:
+      - ./.env
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: postgres
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U ${POSTGRES_USER}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+    networks:
+      - app-network
+
+networks:
+  app-network:
+    external: true
+
+volumes:
+  pgdata:
